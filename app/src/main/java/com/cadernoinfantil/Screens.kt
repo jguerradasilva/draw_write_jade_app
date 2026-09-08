@@ -1,0 +1,140 @@
+package com.cadernoinfantil
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun HomeScreen(onDraw: () -> Unit, onWrite: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text("Caderno Infantil", style = MaterialTheme.typography.displaySmall, color = Color(0xFF1D4ED8))
+        Spacer(Modifier.height(52.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+            HomeChoice("Desenhar", Icons.Default.Brush, Color(0xFF60A5FA), onDraw)
+            HomeChoice("Escrever", Icons.Default.Create, Color(0xFFF59E0B), onWrite)
+        }
+    }
+}
+
+@Composable private fun HomeChoice(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, action: () -> Unit) {
+    Button(onClick = action, modifier = Modifier.size(width = 270.dp, height = 190.dp), shape = RoundedCornerShape(28.dp), colors = ButtonDefaults.buttonColors(containerColor = color)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(icon, null, Modifier.size(66.dp)); Spacer(Modifier.height(12.dp)); Text(label, fontSize = 30.sp) }
+    }
+}
+
+@Composable
+fun DrawScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val storage = remember { NotebookStorage(context) }
+    val scope = rememberCoroutineScope()
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    var strokes by remember { mutableStateOf(emptyList<InkStroke>()) }
+    var currentPoints by remember { mutableStateOf(emptyList<Offset>()) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var confirmNew by remember { mutableStateOf(false) }
+    fun clear() { strokes = emptyList(); currentPoints = emptyList() }
+    if (confirmNew) ConfirmNew(onConfirm = { clear(); confirmNew = false }, onDismiss = { confirmNew = false })
+    EditorScaffold(selected, { selected = it }, onBack, onNew = { if (strokes.isEmpty()) clear() else confirmNew = true }, onSave = {
+        if (strokes.isEmpty()) { Toast.makeText(context, "Faça um desenho primeiro", Toast.LENGTH_SHORT).show(); return@EditorScaffold }
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { storage.saveDrawing(strokes, canvasSize.width, canvasSize.height) }
+            Toast.makeText(context, if (result.isSuccess) "Desenho salvo!" else "Não foi possível salvar", Toast.LENGTH_SHORT).show()
+            if (result.isSuccess) clear()
+        }
+    }) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().background(Color.White).border(1.dp, Color(0xFFE5E7EB)).semantics { contentDescription = "Área para desenhar" }.pointerInput(selected) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val points = mutableListOf(down.position)
+                currentPoints = points.toList()
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    val change = event.changes.firstOrNull() ?: break
+                    if (!change.pressed) break
+                    points += change.position
+                    currentPoints = points.toList()
+                    change.consume()
+                }
+                if (points.isNotEmpty()) strokes = strokes + InkStroke(notebookPalette[selected].color, 8.dp.toPx(), points.toList())
+                currentPoints = emptyList()
+            }
+        }) {
+            canvasSize = IntSize(size.width.toInt(), size.height.toInt())
+            fun paint(stroke: InkStroke) { drawPath(androidx.compose.ui.graphics.Path().also { p -> stroke.points.forEachIndexed { i, point -> if (i == 0) p.moveTo(point.x, point.y) else p.lineTo(point.x, point.y) } }, stroke.color, style = Stroke(stroke.width, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+            strokes.forEach(::paint)
+            if (currentPoints.isNotEmpty()) paint(InkStroke(notebookPalette[selected].color, 8.dp.toPx(), currentPoints))
+        }
+    }
+}
+
+@Composable
+fun WriteScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val storage = remember { NotebookStorage(context) }
+    val scope = rememberCoroutineScope()
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    var text by rememberSaveable { mutableStateOf("") }
+    var confirmNew by remember { mutableStateOf(false) }
+    if (confirmNew) ConfirmNew(onConfirm = { text = ""; confirmNew = false }, onDismiss = { confirmNew = false })
+    EditorScaffold(selected, { selected = it }, onBack, onNew = { if (text.isBlank()) text = "" else confirmNew = true }, onSave = {
+        if (text.isBlank()) { Toast.makeText(context, "Escreva algo primeiro", Toast.LENGTH_SHORT).show(); return@EditorScaffold }
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { storage.saveText(text, notebookPalette[selected]) }
+            Toast.makeText(context, if (result.isSuccess) "Texto salvo!" else "Não foi possível salvar", Toast.LENGTH_SHORT).show()
+            if (result.isSuccess) text = ""
+        }
+    }) {
+        OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxSize().background(Color.White).padding(18.dp), textStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 34.sp, color = notebookPalette[selected].color), placeholder = { Text("Escreva aqui...", fontSize = 34.sp) }, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent))
+    }
+}
+
+@Composable private fun EditorScaffold(selected: Int, onColor: (Int) -> Unit, onBack: () -> Unit, onNew: () -> Unit, onSave: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().padding(WindowInsets.systemBars.asPaddingValues())) {
+        Row(Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalIconButton(onClick = onBack, modifier = Modifier.size(58.dp)) { Icon(Icons.Default.ArrowBack, "Voltar") }
+            Spacer(Modifier.width(14.dp)); ColorPalette(selected, onColor, Modifier.weight(1f))
+            Spacer(Modifier.width(14.dp)); FilledTonalButton(onClick = onNew, modifier = Modifier.height(54.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Novo", fontSize = 18.sp) }
+            Spacer(Modifier.width(10.dp)); Button(onClick = onSave, modifier = Modifier.height(54.dp)) { Icon(Icons.Default.Save, null); Spacer(Modifier.width(6.dp)); Text("Salvar", fontSize = 18.sp) }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(), content = content)
+    }
+}
+
+@Composable private fun ColorPalette(selected: Int, onColor: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { notebookPalette.forEachIndexed { index, entry -> Surface(onClick = { onColor(index) }, modifier = Modifier.size(36.dp).clip(CircleShape).border(if (selected == index) 4.dp else 1.dp, if (selected == index) Color.Black else Color.LightGray, CircleShape), shape = CircleShape, color = entry.color, content = {}) } }
+}
+
+@Composable private fun ConfirmNew(onConfirm: () -> Unit, onDismiss: () -> Unit) { AlertDialog(onDismissRequest = onDismiss, title = { Text("Começar outro?") }, text = { Text("O conteúdo atual será apagado.") }, confirmButton = { TextButton(onClick = onConfirm) { Text("Novo") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Voltar") } }) }
