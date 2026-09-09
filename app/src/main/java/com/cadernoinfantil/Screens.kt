@@ -66,14 +66,21 @@ fun DrawScreen(onBack: () -> Unit) {
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var confirmNew by remember { mutableStateOf(false) }
     fun clear() { strokes = emptyList(); currentPoints = emptyList() }
-    if (confirmNew) ConfirmNew(onConfirm = { clear(); confirmNew = false }, onDismiss = { confirmNew = false })
-    EditorScaffold(selected, { selected = it }, onBack, onNew = { if (strokes.isEmpty()) clear() else confirmNew = true }, onSave = {
-        if (strokes.isEmpty()) { Toast.makeText(context, "Faça um desenho primeiro", Toast.LENGTH_SHORT).show(); return@EditorScaffold }
+    fun saveAndClear() {
         scope.launch {
             val result = withContext(Dispatchers.IO) { storage.saveDrawing(strokes, canvasSize.width, canvasSize.height) }
             Toast.makeText(context, if (result.isSuccess) "Desenho salvo!" else "Não foi possível salvar", Toast.LENGTH_SHORT).show()
             if (result.isSuccess) clear()
         }
+    }
+    if (confirmNew) ConfirmNew(
+        onSave = { confirmNew = false; saveAndClear() },
+        onDiscard = { clear(); confirmNew = false },
+        onDismiss = { confirmNew = false }
+    )
+    EditorScaffold(selected, { selected = it }, onBack, onNew = { if (strokes.isEmpty()) clear() else confirmNew = true }, onSave = {
+        if (strokes.isEmpty()) { Toast.makeText(context, "Faça um desenho primeiro", Toast.LENGTH_SHORT).show(); return@EditorScaffold }
+        saveAndClear()
     }) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize().background(Color.White).border(1.dp, Color(0xFFE5E7EB)).semantics { contentDescription = "Área para desenhar" }.pointerInput(selected) {
             awaitEachGesture {
@@ -108,14 +115,21 @@ fun WriteScreen(onBack: () -> Unit) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var text by rememberSaveable { mutableStateOf("") }
     var confirmNew by remember { mutableStateOf(false) }
-    if (confirmNew) ConfirmNew(onConfirm = { text = ""; confirmNew = false }, onDismiss = { confirmNew = false })
-    EditorScaffold(selected, { selected = it }, onBack, onNew = { if (text.isBlank()) text = "" else confirmNew = true }, onSave = {
-        if (text.isBlank()) { Toast.makeText(context, "Escreva algo primeiro", Toast.LENGTH_SHORT).show(); return@EditorScaffold }
+    fun saveAndClear() {
         scope.launch {
             val result = withContext(Dispatchers.IO) { storage.saveText(text, notebookPalette[selected]) }
             Toast.makeText(context, if (result.isSuccess) "Texto salvo!" else "Não foi possível salvar", Toast.LENGTH_SHORT).show()
             if (result.isSuccess) text = ""
         }
+    }
+    if (confirmNew) ConfirmNew(
+        onSave = { confirmNew = false; saveAndClear() },
+        onDiscard = { text = ""; confirmNew = false },
+        onDismiss = { confirmNew = false }
+    )
+    EditorScaffold(selected, { selected = it }, onBack, onNew = { if (text.isBlank()) text = "" else confirmNew = true }, onSave = {
+        if (text.isBlank()) { Toast.makeText(context, "Escreva algo primeiro", Toast.LENGTH_SHORT).show(); return@EditorScaffold }
+        saveAndClear()
     }) {
         OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxSize().background(Color.White).padding(18.dp), textStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 34.sp, color = notebookPalette[selected].color), placeholder = { Text("Escreva aqui...", fontSize = 34.sp) }, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent))
     }
@@ -137,4 +151,16 @@ fun WriteScreen(onBack: () -> Unit) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { notebookPalette.forEachIndexed { index, entry -> Surface(onClick = { onColor(index) }, modifier = Modifier.size(36.dp).clip(CircleShape).border(if (selected == index) 4.dp else 1.dp, if (selected == index) Color.Black else Color.LightGray, CircleShape), shape = CircleShape, color = entry.color, content = {}) } }
 }
 
-@Composable private fun ConfirmNew(onConfirm: () -> Unit, onDismiss: () -> Unit) { AlertDialog(onDismissRequest = onDismiss, title = { Text("Começar outro?") }, text = { Text("O conteúdo atual será apagado.") }, confirmButton = { TextButton(onClick = onConfirm) { Text("Novo") } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Voltar") } }) }
+@Composable private fun ConfirmNew(onSave: () -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Começar outra página?") },
+        text = { Text("Salve antes para não perder o que fez.") },
+        confirmButton = {
+            Button(onClick = onSave, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A))) { Text("Salvar") }
+        },
+        dismissButton = {
+            Button(onClick = onDiscard, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))) { Text("Não salvar") }
+        }
+    )
+}

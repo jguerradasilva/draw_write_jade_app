@@ -8,6 +8,7 @@ data class InkStroke(val color: Color, val width: Float, val points: List<Offset
 data class NotebookColor(val name: String, val color: Color)
 
 val notebookPalette = listOf(
+    NotebookColor("Preto", Color(0xFF111111)),
     NotebookColor("Vermelho", Color(0xFFE53935)), NotebookColor("Amarelo", Color(0xFFFDD835)),
     NotebookColor("Azul", Color(0xFF1E88E5)), NotebookColor("Verde", Color(0xFF43A047)),
     NotebookColor("Laranja", Color(0xFFFB8C00)), NotebookColor("Roxo", Color(0xFF8E24AA)),
