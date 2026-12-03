@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎨 Caderno Infantil
+# 🎨 Draw and Write, Jade
 
 ### A creative drawing and writing app for children
 
@@ -18,7 +18,7 @@
 
 ## 📖 About
 
-Caderno Infantil is an Android application designed as a simple, child-friendly digital notebook. It provides separate drawing and writing experiences, a color palette, and local persistence for saved pages.
+Draw and Write, Jade is an Android application designed as a simple, child-friendly digital notebook. It provides separate drawing and writing experiences, a color palette, and local persistence for saved pages.
 
 ## ✨ Features
 
