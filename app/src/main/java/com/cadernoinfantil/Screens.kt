@@ -1,8 +1,12 @@
 package com.cadernoinfantil
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
@@ -27,6 +31,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -39,10 +44,11 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun HomeScreen(onDraw: () -> Unit, onWrite: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text("Caderno Infantil", style = MaterialTheme.typography.displaySmall, color = Color(0xFF1D4ED8))
-        Spacer(Modifier.height(52.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFFF2F8FF)).padding(WindowInsets.systemBars.asPaddingValues()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Text("Olá, Jade!", style = MaterialTheme.typography.headlineMedium, color = Color(0xFF1643A5))
+        Text("O que vamos criar hoje?", style = MaterialTheme.typography.titleMedium, color = Color(0xFF34425A))
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
             HomeChoice("Desenhar", Icons.Default.Brush, Color(0xFF60A5FA), onDraw)
             HomeChoice("Escrever", Icons.Default.Create, Color(0xFFF59E0B), onWrite)
         }
@@ -50,8 +56,8 @@ fun HomeScreen(onDraw: () -> Unit, onWrite: () -> Unit) {
 }
 
 @Composable private fun HomeChoice(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, action: () -> Unit) {
-    Button(onClick = action, modifier = Modifier.size(width = 270.dp, height = 190.dp), shape = RoundedCornerShape(28.dp), colors = ButtonDefaults.buttonColors(containerColor = color)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(icon, null, Modifier.size(66.dp)); Spacer(Modifier.height(12.dp)); Text(label, fontSize = 30.sp) }
+    Button(onClick = action, modifier = Modifier.widthIn(min = 140.dp, max = 220.dp).heightIn(min = 110.dp, max = 160.dp), shape = RoundedCornerShape(28.dp), colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color(0xFF17243A))) {
+        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(icon, null, Modifier.size(48.dp)); Spacer(Modifier.height(8.dp)); Text(label, fontSize = 24.sp) }
     }
 }
 
@@ -65,13 +71,23 @@ fun DrawScreen(onBack: () -> Unit) {
     var currentPoints by remember { mutableStateOf(emptyList<Offset>()) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var confirmNew by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     fun clear() { strokes = emptyList(); currentPoints = emptyList() }
-    fun saveAndClear() {
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { storage.saveDrawing(strokes, canvasSize.width, canvasSize.height) }
-            Toast.makeText(context, if (result.isSuccess) "Desenho salvo!" else "Não foi possível salvar", Toast.LENGTH_SHORT).show()
-            if (result.isSuccess) clear()
+    val saveDrawing = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        if (uri != null) {
+            val drawing = strokes.toList()
+            val size = canvasSize
+            saving = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { storage.saveDrawing(uri, drawing, size.width, size.height) }
+                saving = false
+                Toast.makeText(context, if (result.isSuccess) "Desenho salvo!" else "Não foi possível salvar. Tente novamente.", Toast.LENGTH_LONG).show()
+                if (result.isSuccess && strokes == drawing) clear()
+            }
         }
+    }
+    fun saveAndClear() {
+        if (!saving) saveDrawing.launch("desenho.png")
     }
     if (confirmNew) ConfirmNew(
         onSave = { confirmNew = false; saveAndClear() },
@@ -136,10 +152,10 @@ fun WriteScreen(onBack: () -> Unit) {
 }
 
 @Composable private fun EditorScaffold(selected: Int, onColor: (Int) -> Unit, onBack: () -> Unit, onNew: () -> Unit, onSave: () -> Unit, content: @Composable BoxScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().padding(WindowInsets.systemBars.asPaddingValues())) {
-        Row(Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(Color(0xFFF2F8FF)).padding(WindowInsets.systemBars.asPaddingValues())) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).heightIn(min = 76.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             FilledTonalIconButton(onClick = onBack, modifier = Modifier.size(58.dp)) { Icon(Icons.Default.ArrowBack, "Voltar") }
-            Spacer(Modifier.width(14.dp)); ColorPalette(selected, onColor, Modifier.weight(1f))
+            Spacer(Modifier.width(14.dp)); ColorPalette(selected, onColor)
             Spacer(Modifier.width(14.dp)); FilledTonalButton(onClick = onNew, modifier = Modifier.height(54.dp)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Novo", fontSize = 18.sp) }
             Spacer(Modifier.width(10.dp)); Button(onClick = onSave, modifier = Modifier.height(54.dp)) { Icon(Icons.Default.Save, null); Spacer(Modifier.width(6.dp)); Text("Salvar", fontSize = 18.sp) }
         }
@@ -148,7 +164,15 @@ fun WriteScreen(onBack: () -> Unit) {
 }
 
 @Composable private fun ColorPalette(selected: Int, onColor: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { notebookPalette.forEachIndexed { index, entry -> Surface(onClick = { onColor(index) }, modifier = Modifier.size(36.dp).clip(CircleShape).border(if (selected == index) 4.dp else 1.dp, if (selected == index) Color.Black else Color.LightGray, CircleShape), shape = CircleShape, color = entry.color, content = {}) } }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        notebookPalette.forEachIndexed { index, entry ->
+            Surface(
+                onClick = { onColor(index) },
+                modifier = Modifier.size(48.dp).semantics { contentDescription = "Cor ${entry.name}"; this.selected = selected == index }.padding(4.dp).border(if (selected == index) 4.dp else 1.dp, if (selected == index) Color.Black else Color.DarkGray, CircleShape),
+                shape = CircleShape, color = entry.color, content = {}
+            )
+        }
+    }
 }
 
 @Composable private fun ConfirmNew(onSave: () -> Unit, onDiscard: () -> Unit, onDismiss: () -> Unit) {

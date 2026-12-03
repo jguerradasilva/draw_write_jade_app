@@ -5,18 +5,17 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.net.Uri
 import androidx.compose.ui.graphics.toArgb
 import java.io.File
-import java.io.FileOutputStream
 
 class NotebookStorage(private val context: Context) {
     private fun folder(type: String): File = File(context.getExternalFilesDir(null), "CadernoInfantil/$type").apply { mkdirs() }
 
-    fun saveDrawing(strokes: List<InkStroke>, width: Int, height: Int): Result<File> = runCatching {
+    fun saveDrawing(uri: Uri, strokes: List<InkStroke>, width: Int, height: Int): Result<Unit> = runCatching {
         require(width > 0 && height > 0)
-        val directory = folder("Desenhos")
-        val target = File(directory, FileNames.next(directory.list().orEmpty().asList(), "desenho", "png"))
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
         Canvas(bitmap).apply {
             drawColor(android.graphics.Color.WHITE)
             strokes.forEach { stroke ->
@@ -26,9 +25,12 @@ class NotebookStorage(private val context: Context) {
                 drawPath(path, paint)
             }
         }
-        FileOutputStream(target).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
-        target
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: error("Não foi possível abrir o arquivo para salvar")
+        output.use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) { "Não foi possível gerar a imagem" } }
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     fun saveText(text: String, color: NotebookColor): Result<File> = runCatching {
