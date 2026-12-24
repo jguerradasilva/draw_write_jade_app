@@ -104,7 +104,7 @@ Contributions are welcome. Please test changes on a compatible Android device or
 
 ## 📄 License
 
-No license has been specified yet. All rights are reserved unless the repository owner adds a license file.
+This project is licensed under the MIT License. See [LICENSE](LICENSE).
 
 ## 👤 Author
 
